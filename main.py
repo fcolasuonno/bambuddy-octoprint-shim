@@ -1,6 +1,6 @@
 import os
 import httpx
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -10,9 +10,19 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Allows Printables / EasyPrint browser origins
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
+    max_age=86400,
 )
+
+
+@app.middleware("http")
+async def add_private_network_access_header(request: Request, call_next):
+    response = await call_next(request)
+    if request.headers.get("access-control-request-private-network") == "true":
+        response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
 
 BAMBUDDY_URL = os.getenv("BAMBUDDY_URL", "http://127.0.0.1:8000").rstrip("/")
 BAMBUDDY_API_KEY = os.getenv("BAMBUDDY_API_KEY", "")
