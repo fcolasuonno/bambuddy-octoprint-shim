@@ -1,0 +1,17 @@
+services:
+  easyprint-bambuddy-shim:
+    image: ghcr.io/fcolasuonno/bambuddy-octoprint-shim:latest
+    # Or build locally:
+    # build: .
+    container_name: easyprint-bambuddy-shim
+    restart: unless-stopped
+    ports:
+      - "5005:5005"
+    environment:
+      # Use http://127.0.0.1:8000 if Bambuddy uses network_mode: host,
+      # or http://bambuddy:8000 if both share a custom Docker bridge network
+      - BAMBUDDY_URL=http://192.168.1.XXX:8000
+      - BAMBUDDY_API_KEY=bb_your_generated_api_key_here
+      - SHIM_API_KEY=easyprint-secret-token
+      - TARGET_PRINTER_ID=1
+      - AUTO_QUEUE=true
