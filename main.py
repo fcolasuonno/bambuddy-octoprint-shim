@@ -1,3 +1,4 @@
+import hmac
 import os
 import httpx
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
@@ -26,13 +27,15 @@ async def add_private_network_access_header(request: Request, call_next):
 
 BAMBUDDY_URL = os.getenv("BAMBUDDY_URL", "http://127.0.0.1:8000").rstrip("/")
 BAMBUDDY_API_KEY = os.getenv("BAMBUDDY_API_KEY", "")
-SHIM_API_KEY = os.getenv("SHIM_API_KEY", "easyprint-local-key")
+SHIM_API_KEY = os.getenv("SHIM_API_KEY", "").strip()
+if not SHIM_API_KEY:
+    raise RuntimeError("SHIM_API_KEY environment variable must be set and non-empty")
 TARGET_PRINTER_ID = int(os.getenv("TARGET_PRINTER_ID", "1"))
 AUTO_QUEUE = os.getenv("AUTO_QUEUE", "true").lower() == "true"
 
 
 def verify_octoprint_key(x_api_key: str | None):
-    if SHIM_API_KEY and x_api_key != SHIM_API_KEY:
+    if not x_api_key or not hmac.compare_digest(x_api_key, SHIM_API_KEY):
         raise HTTPException(status_code=403, detail="Invalid OctoPrint API Key")
 
 
