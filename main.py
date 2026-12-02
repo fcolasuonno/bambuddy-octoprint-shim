@@ -1,11 +1,28 @@
 import hmac
 import os
 import httpx
-from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-app = FastAPI(title="EasyPrint-to-Bambuddy OctoPrint Shim")
+BAMBUDDY_URL = os.getenv("BAMBUDDY_URL", "http://127.0.0.1:8000").rstrip("/")
+BAMBUDDY_API_KEY = os.getenv("BAMBUDDY_API_KEY", "")
+SHIM_API_KEY = os.getenv("SHIM_API_KEY", "").strip()
+if not SHIM_API_KEY:
+    raise RuntimeError("SHIM_API_KEY environment variable must be set and non-empty")
+TARGET_PRINTER_ID = int(os.getenv("TARGET_PRINTER_ID", "1"))
+AUTO_QUEUE = os.getenv("AUTO_QUEUE", "true").lower() == "true"
+
+
+def verify_octoprint_key(x_api_key: str | None = Header(default=None)):
+    if not x_api_key or not hmac.compare_digest(x_api_key, SHIM_API_KEY):
+        raise HTTPException(status_code=403, detail="Invalid OctoPrint API Key")
+
+
+app = FastAPI(
+    title="EasyPrint-to-Bambuddy OctoPrint Shim",
+    dependencies=[Depends(verify_octoprint_key)],
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -25,23 +42,9 @@ async def add_private_network_access_header(request: Request, call_next):
         response.headers["Access-Control-Allow-Private-Network"] = "true"
     return response
 
-BAMBUDDY_URL = os.getenv("BAMBUDDY_URL", "http://127.0.0.1:8000").rstrip("/")
-BAMBUDDY_API_KEY = os.getenv("BAMBUDDY_API_KEY", "")
-SHIM_API_KEY = os.getenv("SHIM_API_KEY", "").strip()
-if not SHIM_API_KEY:
-    raise RuntimeError("SHIM_API_KEY environment variable must be set and non-empty")
-TARGET_PRINTER_ID = int(os.getenv("TARGET_PRINTER_ID", "1"))
-AUTO_QUEUE = os.getenv("AUTO_QUEUE", "true").lower() == "true"
-
-
-def verify_octoprint_key(x_api_key: str | None):
-    if not x_api_key or not hmac.compare_digest(x_api_key, SHIM_API_KEY):
-        raise HTTPException(status_code=403, detail="Invalid OctoPrint API Key")
-
 
 @app.get("/api/version")
-async def octoprint_version(x_api_key: str | None = Header(default=None)):
-    verify_octoprint_key(x_api_key)
+async def octoprint_version():
     return {
         "api": "0.1",
         "server": "1.10.3",
@@ -50,8 +53,7 @@ async def octoprint_version(x_api_key: str | None = Header(default=None)):
 
 
 @app.get("/api/printer")
-async def octoprint_printer_state(x_api_key: str | None = Header(default=None)):
-    verify_octoprint_key(x_api_key)
+async def octoprint_printer_state():
     return {
         "state": {
             "text": "Operational",
@@ -71,8 +73,7 @@ async def octoprint_printer_state(x_api_key: str | None = Header(default=None)):
 
 
 @app.get("/api/files")
-async def octoprint_files(x_api_key: str | None = Header(default=None)):
-    verify_octoprint_key(x_api_key)
+async def octoprint_files():
     return {"files": [], "free": 10737418240}
 
 
@@ -81,10 +82,7 @@ async def upload_file_local(
     file: UploadFile = File(...),
     print: str = Form(default="false"),
     select: str = Form(default="false"),
-    x_api_key: str | None = Header(default=None),
 ):
-    verify_octoprint_key(x_api_key)
-
     file_bytes = await file.read()
     filename = file.filename or "easyprint_job.gcode"
     should_print = (print.lower() == "true") or AUTO_QUEUE
